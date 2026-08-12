@@ -23,10 +23,13 @@ app.get("/", (req, res) => {
   res.send("Reneo WebRTC signaling server is running");
 });
 
+let currentRoomId = null;
+
 io.on("connection", (socket) => {
   console.log(`Socket connected: ${socket.id}`);
 
   socket.on("join-room", (roomId) => {
+    currentRoomId = roomId;
     socket.join(roomId);
     console.log(`${socket.id} joined room ${roomId}`);
 
@@ -53,7 +56,16 @@ io.on("connection", (socket) => {
     });
   });
 
+  socket.on("leave-room", (roomId) => {
+    socket.to(roomId).emit("peer-left");
+    socket.leave(roomId);
+    console.log(`${socket.id} left room ${roomId}`);
+  });
+
   socket.on("disconnected", () => {
+    if (currentRoomId) {
+      socket.to(currentRoomId).emit("peer-left");
+    }
     console.log(`Client disconnected: ${socket.id}`);
   });
 });
