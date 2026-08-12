@@ -10,7 +10,7 @@ function ConnectionStatus({ status, error }) {
 
   return (
     <div>
-      <strong>{labels[status] ?? "Unknown"}</strong>
+      <strong>{labels[status] ?? "Join room to start"}</strong>
 
       {error && <p>{error}</p>}
     </div>

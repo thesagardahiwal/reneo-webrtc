@@ -12,13 +12,16 @@ function App() {
     remoteStream,
     peerConnectionRef,
     isCameraOff,
+    isScreenSharing,
     isMuted,
+    error,
+    connectionState,
     toggleCamera,
     toggleMute,
     joinRoom,
     leaveRoom,
-    error,
-    connectionState,
+    startScreenShare,
+    stopScreenShare,
   } = useWebRTC();
 
   useEffect(() => {
@@ -46,6 +49,13 @@ function App() {
 
         <button onClick={toggleCamera} disabled={!localStream}>
           {isCameraOff ? "Turn Camera On" : "Turn Camera Off"}
+        </button>
+
+        <button
+          disabled={!remoteStream}
+          onClick={isScreenSharing ? stopScreenShare : startScreenShare}
+        >
+          {isScreenSharing ? "Stop Sharing" : "Share Screen"}
         </button>
 
         <button

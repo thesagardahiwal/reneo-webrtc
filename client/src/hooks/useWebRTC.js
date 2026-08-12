@@ -16,6 +16,9 @@ export function useWebRTC() {
   const peerConnectionRef = useRef(null);
   const reconnectTimerRef = useRef(null);
   const pendingCandidatesRef = useRef([]);
+  const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const cameraTrackRef = useRef(null);
+  const screenTrackRef = useRef(null);
 
   const [localStream, setLocalStream] = useState(null);
   const [remoteStream, setRemoteStream] = useState(null);
@@ -156,6 +159,9 @@ export function useWebRTC() {
         video: true,
         audio: true,
       });
+
+      const videoTrack = stream.getVideoTracks()[0];
+      cameraTrackRef.current = videoTrack;
 
       localStreamRef.current = stream;
       setLocalStream(stream);
@@ -371,6 +377,80 @@ export function useWebRTC() {
     socket.emit("leave-room", ROOM_ID);
   }, []);
 
+  const stopScreenShare = useCallback(async () => {
+    const peerConnection = peerConnectionRef.current;
+    const cameraTrack = cameraTrackRef.current;
+    const screenTrack = screenTrackRef.current;
+
+    if (!peerConnection || !cameraTrack) {
+      return;
+    }
+
+    try {
+      const videoSender = await peerConnection
+        .getSenders()
+        .find((s) => s.track?.kind === "video");
+
+      if (!videoSender) {
+        return;
+      }
+
+      await videoSender.replaceTrack(cameraTrack);
+
+      screenTrack?.stop();
+      screenTrackRef.current = null;
+      setIsScreenSharing(false);
+      console.log("Camera restored");
+    } catch (error) {
+      console.log("Failed to stop screen share", error);
+    }
+  }, []);
+
+  const startScreenShare = useCallback(async () => {
+    const peerConnection = peerConnectionRef.current;
+    if (!peerConnection) {
+      setError("You must join a call before sharing your screen.");
+      return;
+    }
+
+    try {
+      const screenStream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: false,
+      });
+
+      const screenTrack = screenStream.getVideoTracks()[0];
+
+      if (!screenStream) {
+        setError("Unable to access your screen.");
+        return;
+      }
+
+      screenTrackRef.current = screenTrack;
+      screenTrack.onended = stopScreenShare;
+      const videoSender = peerConnection
+        .getSenders()
+        .find((sender) => sender.track?.kind === "video");
+
+      if (!videoSender) {
+        setError("Unable to find the video sender.");
+        screenTrack.stop();
+        return;
+      }
+
+      await videoSender.replaceTrack(screenTrack);
+      setIsScreenSharing(true);
+    } catch (error) {
+      console.error("Failed to start screen sharing:", error);
+
+      if (error.name === "NotAllowedError") {
+        setError("Screen sharing was cancelled.");
+      } else {
+        setError("Unable to start screen sharing.");
+      }
+    }
+  }, [stopScreenShare]);
+
   useEffect(() => {
     socket.on("offer", handleOffer);
     socket.on("answer", handleAnswer);
@@ -437,6 +517,9 @@ export function useWebRTC() {
     leaveRoom,
     toggleCamera,
     toggleMute,
+    startScreenShare,
+    stopScreenShare,
+    isScreenSharing,
     isMuted,
     isCameraOff,
     localStream,
