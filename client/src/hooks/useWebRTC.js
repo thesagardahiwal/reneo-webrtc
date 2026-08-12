@@ -3,10 +3,19 @@ import socket from "../services/socket";
 
 const ROOM_ID = "reneo-room-001";
 
+const turnUrl = import.meta.env.VITE_TURN_URL;
+const turnUsername = import.meta.env.VITE_TURN_USERNAME;
+const turnPassword = import.meta.env.VITE_TURN_PASSWORD;
+
 const ICE_SERVERS = {
   iceServers: [
     {
       urls: "stun:stun.l.google.com:19302",
+    },
+    {
+      urls: turnUrl,
+      username: turnUsername,
+      credential: turnPassword,
     },
   ],
 };
@@ -92,7 +101,7 @@ export function useWebRTC() {
 
     peerConnection.onicecandidate = (event) => {
       if (!event.candidate) return;
-
+      console.log("ICE candidate:", event.candidate.candidate);
       socket.emit("ice-candidate", {
         candidate: event.candidate,
         roomId: ROOM_ID,
@@ -126,6 +135,22 @@ export function useWebRTC() {
     };
 
     return peerConnection;
+  }, []);
+
+  const logConnectionStats = useCallback(async () => {
+    const peerConnection = peerConnectionRef.current;
+
+    if (!peerConnection) {
+      return;
+    }
+
+    const stats = await peerConnection.getStats();
+
+    stats.forEach((report) => {
+      if (report.type === "candidate-pair" && report.state === "succeeded") {
+        console.log("Selected candidate pair:", report);
+      }
+    });
   }, []);
 
   const handleDisconnected = useCallback(() => {
@@ -519,6 +544,7 @@ export function useWebRTC() {
     toggleMute,
     startScreenShare,
     stopScreenShare,
+    logConnectionStats,
     isScreenSharing,
     isMuted,
     isCameraOff,

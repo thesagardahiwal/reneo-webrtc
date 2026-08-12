@@ -22,6 +22,7 @@ function App() {
     leaveRoom,
     startScreenShare,
     stopScreenShare,
+    logConnectionStats,
   } = useWebRTC();
 
   useEffect(() => {
@@ -73,6 +74,10 @@ function App() {
       <div>
         <h2>Remote</h2>
         <video ref={remoteVideoRef} autoPlay playsInline width="400" />
+      </div>
+
+      <div>
+        <button onClick={logConnectionStats}>Log Connections Stats</button>
       </div>
     </div>
   );

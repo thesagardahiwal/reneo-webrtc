@@ -1,0 +1,18 @@
+services:
+  turn:
+    image: coturn/coturn
+    restart: unless-stopped
+    command:
+      - -n
+      - --log-file=stdout
+      - --realm=webrtc.local
+      - --fingerprint
+      - --lt-cred-mech
+      - --user=testuser:testpassword
+      - --listening-port=3478
+      - --min-port=49152
+      - --max-port=49200
+    ports:
+      - "3478:3478"
+      - "3478:3478/udp"
+      - "49152-49200:49152-49200/udp"
