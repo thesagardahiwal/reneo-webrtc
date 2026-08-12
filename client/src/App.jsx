@@ -1,31 +1,7 @@
 import { useEffect, useRef } from "react";
 import "./App.css";
 import { useWebRTC } from "./hooks/useWebRTC";
-
-const getConnectionLabel = (state) => {
-  switch (state) {
-    case "new":
-      return "Ready";
-
-    case "connecting":
-      return "Connecting...";
-
-    case "connected":
-      return "Connected";
-
-    case "disconnected":
-      return "Disconnected";
-
-    case "failed":
-      return "Connection failed";
-
-    case "closed":
-      return "Call ended";
-
-    default:
-      return "Unknown";
-  }
-};
+import ConnectionStatus from "./components/ConnectionStatus";
 
 function App() {
   const localVideoRef = useRef(null);
@@ -34,6 +10,7 @@ function App() {
   const {
     localStream,
     remoteStream,
+    peerConnectionRef,
     isCameraOff,
     isMuted,
     toggleCamera,
@@ -43,8 +20,6 @@ function App() {
     error,
     connectionState,
   } = useWebRTC();
-
-  const connectionLabel = getConnectionLabel(connectionState);
 
   useEffect(() => {
     if (localVideoRef.current && localStream) {
@@ -61,19 +36,24 @@ function App() {
   return (
     <div>
       <h1>Reneo WebRTC</h1>
-      <p>Connection: {connectionLabel}</p>
-
-      {error && <p>{error}</p>}
+      <ConnectionStatus status={connectionState} error={error} />
 
       <button onClick={joinRoom}>Join Room</button>
       <div>
-        <button onClick={toggleMute}>{isMuted ? "Unmute" : "Mute"}</button>
+        <button onClick={toggleMute} disabled={!localStream}>
+          {isMuted ? "Unmute" : "Mute"}
+        </button>
 
-        <button onClick={toggleCamera}>
+        <button onClick={toggleCamera} disabled={!localStream}>
           {isCameraOff ? "Turn Camera On" : "Turn Camera Off"}
         </button>
 
-        <button onClick={leaveRoom}>Hang Up</button>
+        <button
+          onClick={leaveRoom}
+          disabled={!localStream && !peerConnectionRef.current}
+        >
+          Hang Up
+        </button>
       </div>
       <div>
         <h2>Local</h2>

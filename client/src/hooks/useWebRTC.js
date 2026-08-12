@@ -14,6 +14,7 @@ const ICE_SERVERS = {
 export function useWebRTC() {
   const localStreamRef = useRef(null);
   const peerConnectionRef = useRef(null);
+  const reconnectTimerRef = useRef(null);
   const pendingCandidatesRef = useRef([]);
 
   const [localStream, setLocalStream] = useState(null);
@@ -39,8 +40,51 @@ export function useWebRTC() {
     };
 
     peerConnection.onconnectionstatechange = () => {
-      console.log("Connection state:", peerConnection.connectionState);
-      setConnectionState(peerConnection.connectionState);
+      const state = peerConnection.connectionState;
+      console.log("Peer connection state:", state);
+
+      switch (state) {
+        case "new":
+          setConnectionState("ready");
+          break;
+
+        case "connecting":
+          setConnectionState("connecting");
+
+          break;
+
+        case "connected":
+          setConnectionState("connected");
+          if (reconnectTimerRef.current) {
+            clearTimeout(reconnectTimerRef.current);
+            reconnectTimerRef.current = null;
+          }
+          setError("");
+
+          break;
+
+        case "disconnected":
+          setConnectionState("reconnecting");
+
+          break;
+
+        case "failed":
+          setConnectionState("failed");
+
+          setError(
+            "The connection failed. Check your network connection and try again.",
+          );
+
+          break;
+
+        case "closed":
+          setConnectionState("disconnected");
+
+          break;
+
+        default:
+          break;
+      }
     };
 
     peerConnection.onicecandidate = (event) => {
@@ -53,10 +97,51 @@ export function useWebRTC() {
     };
 
     peerConnection.oniceconnectionstatechange = () => {
-      console.log("ICE connection state:", peerConnection.iceConnectionState);
+      const state = peerConnection.iceConnectionState;
+
+      console.log("ICE connection state:", state);
+
+      if (state === "checking") {
+        setConnectionState("connecting");
+      }
+
+      if (state === "connected" || state === "completed") {
+        setConnectionState("connected");
+      }
+
+      if (state === "disconnected") {
+        setConnectionState("reconnecting");
+      }
+
+      if (state === "failed") {
+        setConnectionState("failed");
+
+        setError(
+          "Unable to establish a network connection. Check your internet connection and try again.",
+        );
+      }
     };
 
     return peerConnection;
+  }, []);
+
+  const handleDisconnected = useCallback(() => {
+    setConnectionState("reconnecting");
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+    }
+
+    reconnectTimerRef.current = setTimeout(() => {
+      const peerConnection = peerConnectionRef.current;
+      if (!peerConnection) return;
+
+      if (peerConnection.connectionState === "disconnected") {
+        setConnectionState("disconnected");
+        setError(
+          "The connection was lost. Please check your network and try joining again.",
+        );
+      }
+    }, 10000);
   }, []);
 
   const addLocalTracks = useCallback((peerConnection, stream) => {
@@ -80,12 +165,20 @@ export function useWebRTC() {
       console.error("Failed to access media:", error);
       if (error.name === "NotAllowedError") {
         setError(
-          "Camera or microphone permission was denied. Please allow access and try again.",
+          "Camera or microphone access was denied. Please allow access in your browser settings and try again.",
         );
       } else if (error.name === "NotFoundError") {
-        setError("No camera or microphone was found on this device.");
+        setError(
+          "No camera or microphone was found. Connect a device and try again.",
+        );
+      } else if (error.name === "NotReadableError") {
+        setError(
+          "Your camera or microphone is already being used by another application.",
+        );
       } else {
-        setError("Unable to access your camera or microphone.");
+        setError(
+          "Could not access your camera or microphone. Please check your device settings.",
+        );
       }
 
       return null;
@@ -229,7 +322,13 @@ export function useWebRTC() {
   }, []);
 
   const joinRoom = useCallback(async () => {
+    if (peerConnectionRef.current) {
+      console.log("Already connected or connecting");
+      return;
+    }
+
     setError("");
+
     const stream = await initializeMedia();
 
     if (!stream) {
@@ -239,7 +338,7 @@ export function useWebRTC() {
 
     const peerConnection = createPeerConnection();
     addLocalTracks(peerConnection, stream);
-
+    setConnectionState("connecting");
     socket.emit("join-room", ROOM_ID);
     console.log("Joined room:", ROOM_ID);
   }, [initializeMedia, createPeerConnection, addLocalTracks]);
@@ -315,6 +414,24 @@ export function useWebRTC() {
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+      }
+
+      const peerConnection = peerConnectionRef.current;
+
+      peerConnection?.close();
+
+      const stream = localStreamRef.current;
+
+      stream?.getTracks().forEach((track) => {
+        track.stop();
+      });
+    };
+  }, []);
+
   return {
     joinRoom,
     leaveRoom,
@@ -325,6 +442,7 @@ export function useWebRTC() {
     localStream,
     remoteStream,
     connectionState,
+    peerConnectionRef,
     error,
   };
 }
